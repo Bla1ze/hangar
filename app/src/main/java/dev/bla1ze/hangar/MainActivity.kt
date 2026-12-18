@@ -107,6 +107,11 @@ class MainActivity : ComponentActivity(), Actions {
                 hasUsageAccess = Usage.hasAccess(this@MainActivity),
             )
             publishApps()
+            // Sizes take a moment per app, so they fill in after the grid is up.
+            val (sizes, space) = withContext(Dispatchers.IO) {
+                Storage.appSizes(this@MainActivity, apps.map { it.packageName }) to Storage.space(this@MainActivity)
+            }
+            state = state.copy(sizes = sizes, space = space)
         }
     }
 

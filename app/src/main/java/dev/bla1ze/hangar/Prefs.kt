@@ -5,7 +5,7 @@ import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class SortOrder(val title: String) { AZ("A–Z"), RECENT("Recently played"), INSTALLED("Recently installed") }
+enum class SortOrder(val title: String) { AZ("A–Z"), RECENT("Recently played"), INSTALLED("Recently installed"), SIZE("Largest") }
 
 /** Tile width the grid aims for. */
 enum class TileSize(val title: String, val dp: Int) { SMALL("Small", 180), MEDIUM("Medium", 228), LARGE("Large", 300) }

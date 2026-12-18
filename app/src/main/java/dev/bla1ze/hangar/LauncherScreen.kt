@@ -224,6 +224,8 @@ private fun sortApps(list: List<LaunchableApp>, state: UiState): List<Launchable
         SortOrder.AZ -> list.sortedWith(compareByDescending<LaunchableApp> { it.packageName in state.favorites }.then(byName))
         SortOrder.RECENT -> list.sortedWith(compareByDescending<LaunchableApp> { state.lastPlayed[it.packageName] ?: 0L }.then(byName))
         SortOrder.INSTALLED -> list.sortedWith(compareByDescending<LaunchableApp> { it.installedAt }.then(byName))
+        // Apps with no known size (websites, or no usage access) go last.
+        SortOrder.SIZE -> list.sortedWith(compareByDescending<LaunchableApp> { state.sizes[it.packageName] ?: -1L }.then(byName))
     }
 }
 

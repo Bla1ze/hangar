@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,6 +82,12 @@ fun AppDialog(app: LaunchableApp, state: UiState, actions: Actions, onDismiss: (
                         KindTag(app.kind)
                     }
                     if (renamed) Text("Originally \"${app.label}\"", color = HangarColors.Muted, fontSize = 13.sp)
+                    state.sizes[pkg]?.let { bytes ->
+                        Text(
+                            "Uses ${Storage.format(LocalContext.current, bytes)}",
+                            style = MaterialTheme.typography.titleSmall, color = HangarColors.Accent,
+                        )
+                    }
                     Text(
                         if (app.kind == AppKind.WEB) app.url.orEmpty()
                         else "$pkg · installed by ${app.installer ?: "adb or preinstalled"}",
@@ -250,6 +257,7 @@ fun SettingsDialog(state: UiState, actions: Actions, onDismiss: () -> Unit) {
         title = { Text("Settings") },
         text = {
             Column(Modifier.widthIn(max = 520.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                state.space?.let { StorageMeter(it, state.hasUsageAccess); Spacer(Modifier.height(18.dp)) }
                 Text("Tiles", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Segmented(TileStyle.entries, state.tileStyle, { it.title }, onPick = actions::setTileStyle)
@@ -303,6 +311,33 @@ fun SettingsDialog(state: UiState, actions: Actions, onDismiss: () -> Unit) {
                 }
             }
         },
+    )
+}
+
+/** Free space on the headset as a bar, with a hint about per-app sizes. */
+@Composable
+private fun StorageMeter(space: Storage.Space, hasUsageAccess: Boolean) {
+    val context = LocalContext.current
+    val used = (space.total - space.free).coerceAtLeast(0)
+    val fraction = if (space.total > 0) used.toFloat() / space.total else 0f
+    // Under a tenth free is when installs start failing: show it in the error color.
+    val low = space.total > 0 && space.free < space.total / 10
+    Text("Storage", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "${Storage.format(context, space.free)} free of ${Storage.format(context, space.total)}",
+        color = if (low) MaterialTheme.colorScheme.error else HangarColors.Muted, fontSize = 13.sp,
+    )
+    Spacer(Modifier.height(6.dp))
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(HangarColors.SurfaceHigh)) {
+        Box(
+            Modifier.fillMaxWidth(fraction).height(8.dp).clip(RoundedCornerShape(50))
+                .background(if (low) MaterialTheme.colorScheme.error else HangarColors.Accent)
+        )
+    }
+    Text(
+        if (hasUsageAccess) "Sort by Largest to see what's taking the space. Each app's size is in its hold menu."
+        else "App sizes need the usage access grant under Recently played below.",
+        color = HangarColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
     )
 }
 

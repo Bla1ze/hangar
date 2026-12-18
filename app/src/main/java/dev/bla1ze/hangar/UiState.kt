@@ -16,6 +16,9 @@ data class UiState(
     val tileSize: TileSize = TileSize.MEDIUM,
     val tileStyle: TileStyle = TileStyle.BANNER,
     val windowSizes: Map<String, WindowSize> = emptyMap(),
+    /** Bytes per package (needs usage access; empty without it). */
+    val sizes: Map<String, Long> = emptyMap(),
+    val space: Storage.Space? = null,
 ) {
     fun labelOf(app: LaunchableApp) = renames[app.packageName] ?: app.label
 
