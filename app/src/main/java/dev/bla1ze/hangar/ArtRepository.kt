@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import android.util.LruCache
+import androidx.core.graphics.scale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -13,6 +14,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -27,6 +29,9 @@ enum class ArtKind(val field: String) { BANNER("landscape"), HERO("hero") }
  * bytes are saved once to filesDir/art/<package>.<kind>, and the JSON is only fetched when no
  * saved image exists. Packages with no entry are remembered for a week, so a sideloaded APK
  * doesn't cost a request on every launch.
+ *
+ * Images are saved at the most Hangar ever draws ([MAX_WIDTH] wide) as WebP, not as downloaded,
+ * and [prune] drops the art of apps that are gone, so the folder only holds what's on screen.
  */
 class ArtRepository(context: Context) {
     private val dir = File(context.filesDir, "art").apply { mkdirs() }
@@ -71,10 +76,12 @@ class ArtRepository(context: Context) {
                     ?: return@withPermit null
                 val bytes = fetch(url) ?: return@withPermit null
                 val f = file(pkg, kind)
-                val tmp = File(dir, "${f.name}.part")
-                tmp.writeBytes(bytes)
-                tmp.renameTo(f)
-                decode(f)
+                val raw = File(dir, "${f.name}.part")
+                raw.writeBytes(bytes)
+                val bmp = decode(raw) ?: run { raw.delete(); return@withPermit null }
+                save(bmp, f)
+                raw.delete()
+                bmp
             } catch (e: IOException) {
                 Log.i("Hangar", "No art for $pkg right now (${e.message})")
                 null // offline or a hiccup: try again next time the tile shows
@@ -101,18 +108,73 @@ class ArtRepository(context: Context) {
         }
     }
 
+    /** Writes [bmp] to [f] as WebP, through a temporary file so a half-written image is never read. */
+    private fun save(bmp: Bitmap, f: File) {
+        val tmp = File(dir, "${f.name}.webp-part")
+        FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
+        tmp.renameTo(f)
+    }
+
+    /**
+     * Shrinks art saved before images were resized (anything that isn't WebP yet). Cheap to call
+     * on every launch: files that are already WebP cost one 12-byte read.
+     */
+    suspend fun compactAll() = withContext(Dispatchers.IO) {
+        dir.listFiles()?.filter { it.isFile && it.length() > 0 && !it.name.endsWith("part") && !isWebp(it) }?.forEach { f ->
+            lockFor(f.name).withLock {
+                if (!f.exists() || isWebp(f)) return@withLock
+                val before = f.length()
+                val bmp = decode(f) ?: return@withLock
+                save(bmp, f)
+                Log.i("Hangar", "Shrank ${f.name}: ${before / 1024} KB to ${f.length() / 1024} KB")
+            }
+        }
+    }
+
+    /** Removes saved art (and "no art" markers) for packages not in [keep]. */
+    suspend fun prune(keep: Set<String>) = withContext(Dispatchers.IO) {
+        dir.listFiles()?.forEach { f ->
+            val pkg = f.name.substringBeforeLast('.').removeSuffix(".landscape").removeSuffix(".hero")
+            if (pkg !in keep) {
+                lockFor(f.name).withLock { f.delete() }
+                Log.i("Hangar", "Dropped art for $pkg (no longer installed)")
+            }
+        }
+        memory.snapshot().keys.filter { it.substringBeforeLast('.') !in keep }.forEach(memory::remove)
+    }
+
+    fun bytesUsed(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
+
+    /** Deletes all saved art; tiles download it again as they show. */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        memory.evictAll()
+        dir.listFiles()?.forEach { f -> lockFor(f.name).withLock { f.delete() } }
+    }
+
+    private fun isWebp(f: File): Boolean = try {
+        val head = ByteArray(12)
+        f.inputStream().use { it.read(head) } == 12 &&
+            String(head, 0, 4, Charsets.US_ASCII) == "RIFF" && String(head, 8, 4, Charsets.US_ASCII) == "WEBP"
+    } catch (e: IOException) {
+        false
+    }
+
     private fun decode(f: File): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.path, bounds)
         if (bounds.outWidth <= 0) return null
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= MAX_WIDTH) sample *= 2
-        return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        val bmp = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        if (bmp.width <= MAX_WIDTH) return bmp
+        val height = (bmp.height.toLong() * MAX_WIDTH / bmp.width).toInt().coerceAtLeast(1)
+        return bmp.scale(MAX_WIDTH, height).also { if (it !== bmp) bmp.recycle() }
     }
 
     private companion object {
         const val BASE = "https://raw.githubusercontent.com/threethan/MetaMetadata/main/data/common/"
         const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
         const val MAX_WIDTH = 1280
+        const val QUALITY = 82
     }
 }

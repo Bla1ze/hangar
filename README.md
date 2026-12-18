@@ -53,6 +53,9 @@ used for reference only; none of its code is in this project).
 - **Storage**: Settings shows free space on the headset (red under 10% free), each app's size
   is in its hold menu, and the **Largest** sort puts the biggest apps first. Sizes include game
   data and OBB files, and use the same usage access grant as Recently played.
+- **Small art cache**: cover art is saved as WebP at the most Hangar draws (1280 px wide), about a
+  tenth of the downloaded size, and art for uninstalled apps and removed websites is deleted on
+  its own. Settings shows what it takes, with a Clear button (images download again as needed).
 - **Uninstall** from the hold menu (apps that aren't part of the system). Android asks to confirm,
   and the tile disappears as soon as the app is gone.
 - **Website shortcuts**: the "Website" chip pins a page (YouTube, Xbox Cloud Gaming, GeForce NOW

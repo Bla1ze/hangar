@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity(), Actions {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         images = Images(this)
+        lifecycleScope.launch { images.art.compactAll() }
         loadPrefs()
         setContent {
             CompositionLocalProvider(LocalImages provides images) {
@@ -101,6 +102,8 @@ class MainActivity : ComponentActivity(), Actions {
                 AppRepository.load(this@MainActivity) to Usage.lastUsed(this@MainActivity)
             }
             installed = apps
+            // Drop art for apps that are gone. An empty scan is a glitch, not "everything was removed".
+            if (apps.isNotEmpty()) launch { images.art.prune(apps.mapTo(HashSet()) { it.packageName }) }
             state = state.copy(
                 lastPlayed = merge(prefs.launches, usage),
                 canStartFromBackground = Settings.canDrawOverlays(this@MainActivity),
@@ -119,6 +122,7 @@ class MainActivity : ComponentActivity(), Actions {
         val apps = installed ?: return
         val links = prefs.webLinks
         images.siteUrls = links.associate { it.id to it.url }
+        lifecycleScope.launch { images.sites.prune(links.mapTo(HashSet()) { it.id }) }
         state = state.copy(apps = apps + links.map(WebLinks::toApp))
     }
 

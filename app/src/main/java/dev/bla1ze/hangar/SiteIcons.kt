@@ -49,6 +49,25 @@ class SiteIcons(context: Context) {
         File(dir, "$id.none").delete()
     }
 
+    /** Removes saved icons (and "no icon" markers) for shortcuts not in [keep]. */
+    suspend fun prune(keep: Set<String>) = withContext(Dispatchers.IO) {
+        dir.listFiles()?.forEach { f ->
+            val id = f.name.substringBeforeLast('.')
+            if (id !in keep && (f.name.endsWith(".img") || f.name.endsWith(".none") || f.name.endsWith(".part"))) {
+                lockFor(id).withLock { f.delete() }
+                memory.remove(id)
+            }
+        }
+    }
+
+    fun bytesUsed(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
+
+    /** Deletes all saved icons; tiles fetch them again as they show. */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        memory.evictAll()
+        dir.listFiles()?.forEach { f -> lockFor(f.name.substringBeforeLast('.')).withLock { f.delete() } }
+    }
+
     private fun lockFor(key: String) = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
 
     private fun cached(id: String): Bitmap? {

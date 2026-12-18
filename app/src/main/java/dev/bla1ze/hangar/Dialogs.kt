@@ -40,6 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -257,7 +263,9 @@ fun SettingsDialog(state: UiState, actions: Actions, onDismiss: () -> Unit) {
         title = { Text("Settings") },
         text = {
             Column(Modifier.widthIn(max = 520.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-                state.space?.let { StorageMeter(it, state.hasUsageAccess); Spacer(Modifier.height(18.dp)) }
+                state.space?.let { StorageMeter(it, state.hasUsageAccess) }
+                SavedArt()
+                Spacer(Modifier.height(18.dp))
                 Text("Tiles", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Segmented(TileStyle.entries, state.tileStyle, { it.title }, onPick = actions::setTileStyle)
@@ -312,6 +320,43 @@ fun SettingsDialog(state: UiState, actions: Actions, onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+/** How much the saved cover art and site icons take, with a button to delete them. */
+@Composable
+private fun SavedArt() {
+    val images = LocalImages.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var cleared by remember { mutableStateOf(false) }
+    val bytes by produceState<Long?>(null, refresh) {
+        value = withContext(Dispatchers.IO) { images.art.bytesUsed() + images.sites.bytesUsed() }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Cover art and site icons: " + (bytes?.let { Storage.format(context, it) } ?: "…"),
+                color = HangarColors.Muted, fontSize = 13.sp,
+            )
+            Text(
+                if (cleared) "Cleared. Images download again as tiles show."
+                else "Art for uninstalled apps is removed on its own.",
+                color = HangarColors.Muted, fontSize = 13.sp,
+            )
+        }
+        TextButton(
+            enabled = (bytes ?: 0L) > 0L,
+            onClick = {
+                scope.launch {
+                    images.art.clear()
+                    images.sites.clear()
+                    cleared = true
+                    refresh++
+                }
+            },
+        ) { Text("Clear") }
+    }
 }
 
 /** Free space on the headset as a bar, with a hint about per-app sizes. */
