@@ -114,3 +114,7 @@ targetSdk 34 (Horizon OS is Android 14), minSdk 32.
 
 Custom art (user-picked images, cached locally), hide and rename, custom sort, and export and
 import of settings to a file.
+
+## License
+
+MIT, see `LICENSE`. Space Grotesk is under the SIL Open Font License (`licenses/SpaceGrotesk-OFL.txt`). Cover art is fetched at runtime from MetaMetadata and is not part of this repo.
