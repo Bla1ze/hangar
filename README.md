@@ -57,8 +57,10 @@ used for reference only; none of its code is in this project).
   and the tile disappears as soon as the app is gone.
 - **Website shortcuts**: the "Website" chip pins a page (YouTube, Xbox Cloud Gaming, GeForce NOW
   are one tap) as a tile that opens in the Quest Browser. Only http and https addresses are
-  accepted. Websites get a lettered tile and nothing is fetched for them. They can be favorited,
-  grouped, renamed and hidden like apps.
+  accepted. Each tile shows the site's own icon, fetched once from the site itself (its
+  `<link rel="icon">` / `apple-touch-icon` tags or web app manifest; no third-party icon service),
+  and falls back to the site's first letter. They can be favorited, grouped, renamed and hidden
+  like apps.
 - **Window size for 2D apps**: hold an app and pick Phone, Tablet or Wide. Hangar opens a tiny
   sized panel of its own and starts the app inside it, so the app takes that size. Apps that
   insist on their own task ignore it and open at their usual size.

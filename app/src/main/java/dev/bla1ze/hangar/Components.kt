@@ -64,6 +64,10 @@ import kotlinx.coroutines.withContext
 /** Art and icon loading for the whole screen. */
 class Images(private val context: Context) {
     val art = ArtRepository(context)
+    val sites = SiteIcons(context)
+
+    /** Website shortcut id to its address, kept current by MainActivity so tiles can fetch icons. */
+    @Volatile var siteUrls: Map<String, String> = emptyMap()
     private val icons = LruCache<String, Pair<ImageBitmap, Color>>(300)
 
     /** The app's own icon, and a dark color taken from it for tiles with no art. */
@@ -125,21 +129,42 @@ fun ArtBox(
     }
 }
 
-/** A website tile: its first letter on a color picked from its id, so each site keeps its color. */
+/**
+ * A website tile: the site's own icon on a color taken from it, or until (and unless) there is one,
+ * its first letter on a color picked from its id, so each site keeps its color.
+ */
 @Composable
 private fun WebArt(id: String, label: String?, modifier: Modifier, iconSize: Int) {
+    val images = LocalImages.current
+    val url = images.siteUrls[id]
+    val icon by produceState<Pair<ImageBitmap, Color>?>(null, id, url) {
+        val bmp = url?.let { images.sites.load(id, it) } ?: return@produceState
+        val swatch = Palette.from(bmp).generate().let { it.darkVibrantSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch }
+        value = bmp.asImageBitmap() to (swatch?.let { Color(it.rgb) } ?: HangarColors.SurfaceHigh)
+    }
     val hue = (id.hashCode().toLong() and 0xffffffffL) % 360
-    val base = Color.hsl(hue.toFloat(), 0.45f, 0.32f)
+    val base = icon?.second ?: Color.hsl(hue.toFloat(), 0.45f, 0.32f)
     Box(
         modifier.background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.5f).compositeOver(HangarColors.Ink)))),
         contentAlignment = Alignment.Center,
     ) {
-        if (label != null && iconSize > 0) {
-            Text(
-                label.trim().take(1).uppercase(),
-                style = MaterialTheme.typography.displaySmall.copy(fontSize = (iconSize * 0.75f).sp),
-                color = HangarColors.Text.copy(alpha = 0.92f),
-            )
+        if (iconSize <= 0) return@Box
+        Crossfade(targetState = icon?.first, animationSpec = tween(250), label = "site") { bmp ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (bmp != null) {
+                    // Site icons are drawn for phone home screens: round the corners like one.
+                    Image(
+                        bmp, contentDescription = null, contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((iconSize * 1.1f).dp).clip(RoundedCornerShape((iconSize * 0.22f).dp)),
+                    )
+                } else if (label != null) {
+                    Text(
+                        label.trim().take(1).uppercase(),
+                        style = MaterialTheme.typography.displaySmall.copy(fontSize = (iconSize * 0.75f).sp),
+                        color = HangarColors.Text.copy(alpha = 0.92f),
+                    )
+                }
+            }
         }
     }
 }

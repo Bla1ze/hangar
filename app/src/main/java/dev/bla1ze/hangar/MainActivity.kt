@@ -117,7 +117,9 @@ class MainActivity : ComponentActivity(), Actions {
 
     private fun publishApps() {
         val apps = installed ?: return
-        state = state.copy(apps = apps + prefs.webLinks.map(WebLinks::toApp))
+        val links = prefs.webLinks
+        images.siteUrls = links.associate { it.id to it.url }
+        state = state.copy(apps = apps + links.map(WebLinks::toApp))
     }
 
     /** The Quest Browser when it's there, otherwise whatever handles web links. */
@@ -262,6 +264,7 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun removeWebsite(app: LaunchableApp) {
         prefs.webLinks = prefs.webLinks.filterNot { it.id == app.packageName }
+        images.sites.forget(app.packageName)
         publishApps()
         Toast.makeText(this, "Removed ${state.labelOf(app)}", Toast.LENGTH_SHORT).show()
     }
