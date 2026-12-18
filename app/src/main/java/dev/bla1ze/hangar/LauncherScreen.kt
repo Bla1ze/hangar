@@ -1,5 +1,6 @@
 package dev.bla1ze.hangar
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,6 +81,12 @@ fun LauncherScreen(state: UiState, actions: Actions) {
     // A deleted or renamed group, or an emptied Hidden list, falls back to All.
     if (filter.startsWith("g:") && filter.removePrefix("g:") !in state.groups) filter = Filter.ALL
     if (filter == Filter.HIDDEN && state.hiddenInstalled == 0) filter = Filter.ALL
+
+    // The back arrow in Horizon's window bar steps back through Hangar first: clear the search,
+    // then return to All. On the plain All view it does what Horizon does for any app.
+    BackHandler(enabled = query.isNotEmpty() || filter != Filter.ALL) {
+        if (query.isNotEmpty()) query = "" else filter = Filter.ALL
+    }
 
     val apps = state.apps ?: emptyList()
     val hasWeb = apps.any { it.kind == AppKind.WEB }
