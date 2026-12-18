@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Hangar is a plain 2D panel app on purpose:
+  - no HOME / VR_HOME category (it never tries to replace Horizon Home),
+  - no Accessibility service (nothing watches or reacts to the Navigator or the Meta button),
+  - no immersive or full-screen mode.
+  Navigator, its system bar, Quick Settings, casting and recording all stay exactly as Meta ships them.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Needed to see every installed app and game (Android 11+ package visibility). -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- Downloads cover art from MetaMetadata on GitHub. Nothing is sent but the package name. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- "Recently played" reads when apps were last used. Granted by you over adb (see Usage.kt);
+         without it Hangar uses its own launch history. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Only used when "Open on boot" is turned on in Settings (off by default). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Also only for "Open on boot": being allowed to display over other apps is what lets Android
+         start Hangar from the boot receiver. Hangar never draws an overlay. Nothing asks for it;
+         you grant it yourself with adb (see BootReceiver), and appops only accepts the grant
+         when the permission is declared here. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Hangar"
+        android:supportsRtl="true">
+
+        <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode">
+
+            <!-- Default panel size in the Navigator window. -->
+            <!--suppress AndroidElementNotAllowed -->
+            <layout android:defaultWidth="1280dp" android:defaultHeight="760dp" android:gravity="center" />
+            <meta-data android:name="com.oculus.vrshell.supports_free_resizing" android:value="true" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="com.oculus.intent.category.2D" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
