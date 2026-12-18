@@ -7,6 +7,18 @@ import org.json.JSONObject
 
 enum class SortOrder(val title: String) { AZ("A–Z"), RECENT("Recently played"), INSTALLED("Recently installed") }
 
+/** Tile width the grid aims for. */
+enum class TileSize(val title: String, val dp: Int) { SMALL("Small", 180), MEDIUM("Medium", 228), LARGE("Large", 300) }
+
+/** Wide cover art, or square app icons (no art downloaded). */
+enum class TileStyle(val title: String) { BANNER("Cover art"), ICON("Icons") }
+
+/** Panel size a 2D app opens at. DEFAULT lets the app choose. See SizedLaunchActivity. */
+enum class WindowSize(val title: String) { DEFAULT("App's own size"), PHONE("Phone"), TABLET("Tablet"), WIDE("Wide") }
+
+/** A website pinned as a tile. [id] is what favorites, groups and the rest key on. */
+data class WebLink(val id: String, val name: String, val url: String, val addedAt: Long)
+
 /** Everything Hangar remembers. All of it is local to the headset. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("hangar", Context.MODE_PRIVATE)
@@ -61,6 +73,111 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_OPEN_ON_BOOT, false)
         set(value) = sp.edit { putBoolean(KEY_OPEN_ON_BOOT, value) }
 
+    var tileSize: TileSize
+        get() = enumOr(KEY_TILE_SIZE, TileSize.MEDIUM)
+        set(value) = sp.edit { putString(KEY_TILE_SIZE, value.name) }
+
+    var tileStyle: TileStyle
+        get() = enumOr(KEY_TILE_STYLE, TileStyle.BANNER)
+        set(value) = sp.edit { putString(KEY_TILE_STYLE, value.name) }
+
+    /** Websites pinned as tiles, oldest first. */
+    var webLinks: List<WebLink>
+        get() = parseWebLinks(JSONArray(sp.getString(KEY_WEB, "[]")))
+        set(value) = sp.edit { putString(KEY_WEB, webLinksJson(value).toString()) }
+
+    /** Package to the window size its 2D panel opens at. Missing means DEFAULT. */
+    var windowSizes: Map<String, WindowSize>
+        get() = readStringMap(KEY_WINDOW_SIZES).mapNotNull { (k, v) ->
+            runCatching { k to WindowSize.valueOf(v) }.getOrNull()
+        }.toMap()
+        set(value) = sp.edit {
+            putString(KEY_WINDOW_SIZES, JSONObject(value.mapValues { it.value.name }).toString())
+        }
+
+    /**
+     * Everything above as one JSON document, for Settings > Back up. Art is left out (it's
+     * downloaded again), and so are the adb grants, which belong to Android, not to Hangar.
+     */
+    fun exportJson(): String = JSONObject()
+        .put("hangarBackup", BACKUP_VERSION)
+        .put("favorites", JSONArray(favorites.toList()))
+        .put("hidden", JSONArray(hidden.toList()))
+        .put("renames", JSONObject(renames))
+        .put("groups", JSONArray(sp.getString(KEY_GROUPS, "[]")))
+        .put("launches", JSONObject(sp.getString(KEY_LAUNCHES, "{}")!!))
+        .put("sort", sort.name)
+        .put("openOnBoot", openOnBoot)
+        .put("tileSize", tileSize.name)
+        .put("tileStyle", tileStyle.name)
+        .put("web", webLinksJson(webLinks))
+        .put("windowSizes", JSONObject(windowSizes.mapValues { it.value.name }))
+        .toString(2)
+
+    /**
+     * Replaces every setting with the backup's. The whole file is read and checked first, so a
+     * bad file throws and changes nothing.
+     */
+    fun importJson(text: String) {
+        val o = JSONObject(text)
+        require(o.optInt("hangarBackup", -1) in 1..BACKUP_VERSION) { "Not a Hangar backup" }
+        fun strings(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet()
+        fun obj(key: String) = o.optJSONObject(key) ?: JSONObject()
+        val newFavorites = strings("favorites")
+        val newHidden = strings("hidden")
+        val newRenames = obj("renames").let { r -> r.keys().asSequence().associateWith { r.getString(it) } }
+        val newGroups = o.optJSONArray("groups") ?: JSONArray()
+        for (i in 0 until newGroups.length()) newGroups.getJSONObject(i).run { getString("name"); getJSONArray("apps") }
+        val newLaunches = obj("launches").let { l -> l.keys().asSequence().associateWith { l.getLong(it) } }
+        val newWeb = parseWebLinks(o.optJSONArray("web") ?: JSONArray())
+        val newSizes = obj("windowSizes").let { w ->
+            w.keys().asSequence().mapNotNull { k -> runCatching { k to WindowSize.valueOf(w.getString(k)) }.getOrNull() }.toMap()
+        }
+        fun <T : Enum<T>> pick(key: String, values: Array<T>, fallback: T) =
+            values.firstOrNull { it.name == o.optString(key) } ?: fallback
+
+        // Everything parsed: now write it all at once.
+        sp.edit {
+            clear()
+            putStringSet(KEY_FAVORITES, newFavorites)
+            putStringSet(KEY_HIDDEN, newHidden)
+            putString(KEY_RENAMES, JSONObject(newRenames).toString())
+            putString(KEY_GROUPS, newGroups.toString())
+            putString(KEY_LAUNCHES, JSONObject(newLaunches).toString())
+            putString(KEY_SORT, pick("sort", SortOrder.entries.toTypedArray(), SortOrder.RECENT).name)
+            putBoolean(KEY_OPEN_ON_BOOT, o.optBoolean("openOnBoot", false))
+            putString(KEY_TILE_SIZE, pick("tileSize", TileSize.entries.toTypedArray(), TileSize.MEDIUM).name)
+            putString(KEY_TILE_STYLE, pick("tileStyle", TileStyle.entries.toTypedArray(), TileStyle.BANNER).name)
+            putString(KEY_WEB, webLinksJson(newWeb).toString())
+            putString(KEY_WINDOW_SIZES, JSONObject(newSizes.mapValues { it.value.name }).toString())
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> enumOr(key: String, fallback: T): T =
+        runCatching { enumValueOf<T>(sp.getString(key, null)!!) }.getOrDefault(fallback)
+
+    /**
+     * Every link must be a clean http(s) address whose id is the one Hangar would give it, and no
+     * two may share an id. Anything else (a hand-edited file, say) could collide with an app's
+     * package name and break the grid, so it's refused.
+     */
+    private fun parseWebLinks(arr: JSONArray): List<WebLink> {
+        val links = (0 until arr.length()).map { i ->
+            val w = arr.getJSONObject(i)
+            val url = w.getString("url")
+            require(WebLinks.normalize(url) == url) { "Bad website address in backup" }
+            val id = w.getString("id")
+            require(id == WebLinks.idFor(url)) { "Bad website id in backup" }
+            WebLink(id, w.getString("name"), url, w.optLong("addedAt"))
+        }
+        require(links.distinctBy { it.id }.size == links.size) { "Duplicate website in backup" }
+        return links
+    }
+
+    private fun webLinksJson(list: List<WebLink>) = JSONArray().apply {
+        list.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("url", it.url).put("addedAt", it.addedAt)) }
+    }
+
     private fun readStringMap(key: String): Map<String, String> {
         val o = JSONObject(sp.getString(key, "{}")!!)
         return o.keys().asSequence().associateWith { o.getString(it) }
@@ -74,5 +191,10 @@ class Prefs(context: Context) {
         const val KEY_LAUNCHES = "launches"
         const val KEY_SORT = "sort"
         const val KEY_OPEN_ON_BOOT = "open_on_boot"
+        const val KEY_TILE_SIZE = "tile_size"
+        const val KEY_TILE_STYLE = "tile_style"
+        const val KEY_WEB = "web_links"
+        const val KEY_WINDOW_SIZES = "window_sizes"
+        const val BACKUP_VERSION = 1
     }
 }

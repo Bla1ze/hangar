@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="@string/stub_label">
-        <!-- Declared like a VR game: MAIN with the Oculus VR category (plus LAUNCHER, as most games have). -->
-        <activity android:name=".StubActivity" android:exported="true">
+        <!-- Declared like a VR game (or, for the panel flavor, a 2D app): MAIN with the Oculus
+             category, plus LAUNCHER as most apps have. resizeableActivity so a panel can take any size. -->
+        <activity android:name=".StubActivity" android:exported="true" android:resizeableActivity="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="${stubCategory}" />
             </intent-filter>
         </activity>
     </application>

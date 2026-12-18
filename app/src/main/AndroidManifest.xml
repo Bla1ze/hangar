@@ -25,6 +25,8 @@
          you grant it yourself with adb (see BootReceiver), and appops only accepts the grant
          when the permission is declared here. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- "Uninstall" in the hold menu. Android still shows its own confirmation every time. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -54,6 +56,35 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="com.oculus.intent.category.2D" />
             </intent-filter>
+        </activity>
+
+        <!-- Open a 2D app at a chosen size (hold menu > Window size). See SizedLaunch.kt. -->
+        <activity
+            android:name=".SizedLaunchPhone"
+            android:exported="false"
+            android:taskAffinity="dev.bla1ze.hangar.sized"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!--suppress AndroidElementNotAllowed -->
+            <layout android:defaultWidth="420dp" android:defaultHeight="760dp" android:gravity="center" />
+        </activity>
+        <activity
+            android:name=".SizedLaunchTablet"
+            android:exported="false"
+            android:taskAffinity="dev.bla1ze.hangar.sized"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!--suppress AndroidElementNotAllowed -->
+            <layout android:defaultWidth="1100dp" android:defaultHeight="760dp" android:gravity="center" />
+        </activity>
+        <activity
+            android:name=".SizedLaunchWide"
+            android:exported="false"
+            android:taskAffinity="dev.bla1ze.hangar.sized"
+            android:resizeableActivity="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!--suppress AndroidElementNotAllowed -->
+            <layout android:defaultWidth="1700dp" android:defaultHeight="720dp" android:gravity="center" />
         </activity>
 
         <receiver

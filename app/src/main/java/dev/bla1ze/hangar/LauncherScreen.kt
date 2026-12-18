@@ -61,6 +61,7 @@ private object Filter {
     const val VR = "vr"
     const val PANEL = "2d"
     const val SIDE = "side"
+    const val WEB = "web"
     const val HIDDEN = "hidden"
     fun group(name: String) = "g:$name"
 }
@@ -74,12 +75,15 @@ fun LauncherScreen(state: UiState, actions: Actions) {
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var newGroup by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var addWebsite by remember { mutableStateOf(false) }
 
     // A deleted or renamed group, or an emptied Hidden list, falls back to All.
     if (filter.startsWith("g:") && filter.removePrefix("g:") !in state.groups) filter = Filter.ALL
-    if (filter == Filter.HIDDEN && state.hidden.isEmpty()) filter = Filter.ALL
+    if (filter == Filter.HIDDEN && state.hiddenInstalled == 0) filter = Filter.ALL
 
     val apps = state.apps ?: emptyList()
+    val hasWeb = apps.any { it.kind == AppKind.WEB }
+    if (filter == Filter.WEB && !hasWeb) filter = Filter.ALL
     val q = query.trim()
     val shown = remember(state, q, filter) {
         apps.filter { app ->
@@ -94,6 +98,7 @@ fun LauncherScreen(state: UiState, actions: Actions) {
                 filter == Filter.VR -> app.kind == AppKind.VR
                 filter == Filter.PANEL -> app.kind == AppKind.PANEL
                 filter == Filter.SIDE -> app.sideloaded
+                filter == Filter.WEB -> app.kind == AppKind.WEB
                 else -> pkg in (state.groups[filter.removePrefix("g:")] ?: emptySet())
             }
         }.let { sortApps(it, state) }
@@ -120,6 +125,7 @@ fun LauncherScreen(state: UiState, actions: Actions) {
                     add(Filter.VR to "VR")
                     add(Filter.PANEL to "2D")
                     add(Filter.SIDE to "Sideloaded")
+                    if (hasWeb) add(Filter.WEB to "Websites")
                     state.groups.keys.forEach { add(Filter.group(it) to it) }
                 }
                 items(chips, key = { it.first }) { (key, label) ->
@@ -132,10 +138,11 @@ fun LauncherScreen(state: UiState, actions: Actions) {
                     )
                 }
                 item(key = "new") { Chip("New group", selected = false, icon = Icons.Filled.Add, onClick = { newGroup = true }) }
-                if (state.hidden.isNotEmpty()) {
+                item(key = "addweb") { Chip("Website", selected = false, icon = Icons.Filled.Add, onClick = { addWebsite = true }) }
+                if (state.hiddenInstalled > 0) {
                     item(key = Filter.HIDDEN) {
                         Chip(
-                            "Hidden · ${state.hidden.size}",
+                            "Hidden · ${state.hiddenInstalled}",
                             selected = filter == Filter.HIDDEN && q.isEmpty(),
                             dim = true,
                             onClick = { filter = Filter.HIDDEN; query = "" },
@@ -149,7 +156,7 @@ fun LauncherScreen(state: UiState, actions: Actions) {
                 state.apps == null -> Message("Loading your library…")
                 shown.isEmpty() -> Message(emptyMessage(state, q, filter))
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(228.dp),
+                    columns = GridCells.Adaptive(tileWidth(state).dp),
                     contentPadding = PaddingValues(top = 6.dp, bottom = 32.dp, start = 4.dp, end = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -170,6 +177,8 @@ fun LauncherScreen(state: UiState, actions: Actions) {
                             onHover = { if (it) focus = app.packageName },
                             onClick = { actions.launch(app) },
                             onLongClick = { menuFor = app },
+                            style = state.tileStyle,
+                            iconSize = if (state.tileStyle == TileStyle.ICON) (state.tileSize.dp * 0.3f).toInt() else 72,
                         )
                     }
                 }
@@ -180,7 +189,7 @@ fun LauncherScreen(state: UiState, actions: Actions) {
     // Look the app up again so the dialog reflects changes made while it's open.
     menuFor?.let { app -> AppDialog(app, state, actions, onDismiss = { menuFor = null }) }
     groupMenu?.let { name ->
-        GroupDialog(name, state.groups[name]?.size ?: 0, actions, onDismiss = { groupMenu = null })
+        GroupDialog(name, state.groupSize(name), actions, onDismiss = { groupMenu = null })
     }
     if (newGroup) {
         NameDialog(
@@ -193,7 +202,14 @@ fun LauncherScreen(state: UiState, actions: Actions) {
         )
     }
     if (showSettings) SettingsDialog(state, actions, onDismiss = { showSettings = false })
+    if (addWebsite) {
+        WebsiteDialog(actions, onAdded = { filter = Filter.WEB; query = "" }, onDismiss = { addWebsite = false })
+    }
 }
+
+/** Icon tiles are square, so they aim smaller than the wide cover-art tiles. */
+private fun tileWidth(state: UiState): Int =
+    if (state.tileStyle == TileStyle.ICON) (state.tileSize.dp * 0.62f).toInt() else state.tileSize.dp
 
 private fun sortApps(list: List<LaunchableApp>, state: UiState): List<LaunchableApp> {
     val byName = compareBy<LaunchableApp> { state.labelOf(it).lowercase() }
@@ -211,6 +227,7 @@ private fun sectionTitle(state: UiState, q: String, filter: String) = when {
     filter == Filter.VR -> "VR games & apps"
     filter == Filter.PANEL -> "2D apps"
     filter == Filter.SIDE -> "Sideloaded"
+    filter == Filter.WEB -> "Websites"
     filter == Filter.HIDDEN -> "Hidden"
     else -> filter.removePrefix("g:")
 }

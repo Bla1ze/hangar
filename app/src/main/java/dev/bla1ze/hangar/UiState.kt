@@ -13,8 +13,21 @@ data class UiState(
     val openOnBoot: Boolean = false,
     val canStartFromBackground: Boolean = false,
     val hasUsageAccess: Boolean = false,
+    val tileSize: TileSize = TileSize.MEDIUM,
+    val tileStyle: TileStyle = TileStyle.BANNER,
+    val windowSizes: Map<String, WindowSize> = emptyMap(),
 ) {
     fun labelOf(app: LaunchableApp) = renames[app.packageName] ?: app.label
+
+    private val keys: Set<String> get() = apps.orEmpty().mapTo(HashSet()) { it.packageName }
+
+    /**
+     * Hidden apps that are still installed. Settings for uninstalled apps are kept, so a reinstall
+     * gets its name, groups and so on back, but they aren't counted.
+     */
+    val hiddenInstalled: Int get() = keys.let { k -> hidden.count { it in k } }
+
+    fun groupSize(name: String): Int = keys.let { k -> groups[name].orEmpty().count { it in k } }
 
     /** Visible apps (not hidden), most recently played first. */
     val recent: List<LaunchableApp>
@@ -37,4 +50,13 @@ interface Actions {
     fun setSort(sort: SortOrder)
     fun setOpenOnBoot(on: Boolean)
     fun openAppInfo(app: LaunchableApp)
+    fun uninstall(app: LaunchableApp)
+    fun setWindowSize(app: LaunchableApp, size: WindowSize)
+    /** Returns an error to show, or null when the shortcut was added. */
+    fun addWebsite(name: String, url: String): String?
+    fun removeWebsite(app: LaunchableApp)
+    fun setTileSize(size: TileSize)
+    fun setTileStyle(style: TileStyle)
+    fun exportBackup()
+    fun importBackup()
 }

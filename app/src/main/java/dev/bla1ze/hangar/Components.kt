@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
@@ -80,12 +81,27 @@ class Images(private val context: Context) {
 
 val LocalImages = staticCompositionLocalOf<Images> { error("Images not provided") }
 
-/** Cover art for a package, or its icon on a tinted panel when MetaMetadata has nothing. */
+/**
+ * Cover art for a package, or its icon on a tinted panel when MetaMetadata has nothing (or when
+ * [iconOnly] asks for the icon view). Website shortcuts get a monogram of [label] instead.
+ */
 @Composable
-fun ArtBox(pkg: String, kind: ArtKind, modifier: Modifier = Modifier, iconSize: Int = 72) {
+fun ArtBox(
+    pkg: String,
+    kind: ArtKind,
+    modifier: Modifier = Modifier,
+    iconSize: Int = 72,
+    iconOnly: Boolean = false,
+    label: String? = null,
+) {
+    if (WebLinks.isWeb(pkg)) {
+        WebArt(pkg, label, modifier, iconSize)
+        return
+    }
     val images = LocalImages.current
-    val art by produceState<ImageBitmap?>(null, pkg, kind) {
-        value = (images.art.load(pkg, kind) ?: if (kind == ArtKind.HERO) images.art.load(pkg, ArtKind.BANNER) else null)
+    val art by produceState<ImageBitmap?>(null, pkg, kind, iconOnly) {
+        value = if (iconOnly) null
+        else (images.art.load(pkg, kind) ?: if (kind == ArtKind.HERO) images.art.load(pkg, ArtKind.BANNER) else null)
             ?.asImageBitmap()
     }
     val icon by produceState<Pair<ImageBitmap, Color>?>(null, pkg) { value = images.icon(pkg) }
@@ -105,6 +121,25 @@ fun ArtBox(pkg: String, kind: ArtKind, modifier: Modifier = Modifier, iconSize: 
                     icon?.first?.let { Image(it, contentDescription = null, Modifier.size(iconSize.dp)) }
                 }
             }
+        }
+    }
+}
+
+/** A website tile: its first letter on a color picked from its id, so each site keeps its color. */
+@Composable
+private fun WebArt(id: String, label: String?, modifier: Modifier, iconSize: Int) {
+    val hue = (id.hashCode().toLong() and 0xffffffffL) % 360
+    val base = Color.hsl(hue.toFloat(), 0.45f, 0.32f)
+    Box(
+        modifier.background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.5f).compositeOver(HangarColors.Ink)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (label != null && iconSize > 0) {
+            Text(
+                label.trim().take(1).uppercase(),
+                style = MaterialTheme.typography.displaySmall.copy(fontSize = (iconSize * 0.75f).sp),
+                color = HangarColors.Text.copy(alpha = 0.92f),
+            )
         }
     }
 }
@@ -170,16 +205,19 @@ fun AppCard(
     onHover: (Boolean) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    style: TileStyle = TileStyle.BANNER,
+    iconSize: Int = 72,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val icons = style == TileStyle.ICON
     Column {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .aspectRatio(if (icons) 1f else 16f / 9f)
                 .liftable(shape, onHover, onClick, onLongClick)
         ) {
-            ArtBox(app.packageName, ArtKind.BANNER, Modifier.fillMaxSize())
+            ArtBox(app.packageName, ArtKind.BANNER, Modifier.fillMaxSize(), iconSize = iconSize, iconOnly = icons, label = label)
             if (favorite) {
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp)
@@ -199,8 +237,10 @@ fun AppCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(6.dp))
-            KindTag(app.kind)
+            if (!icons) {
+                Spacer(Modifier.width(6.dp))
+                KindTag(app.kind)
+            }
         }
     }
 }
@@ -208,7 +248,7 @@ fun AppCard(
 @Composable
 fun KindTag(kind: AppKind) {
     Text(
-        if (kind == AppKind.VR) "VR" else "2D",
+        when (kind) { AppKind.VR -> "VR"; AppKind.PANEL -> "2D"; AppKind.WEB -> "WEB" },
         style = MaterialTheme.typography.labelMedium,
         color = if (kind == AppKind.VR) HangarColors.Accent else HangarColors.Muted,
         modifier = Modifier
@@ -233,7 +273,7 @@ fun HeroCard(
             Modifier.weight(1f).fillMaxHeight()
                 .liftable(shape, { if (it) onHover(top.packageName) }, { onLaunch(top) }, { onLongClick(top) }, scaleTo = 1.015f)
         ) {
-            ArtBox(top.packageName, ArtKind.HERO, Modifier.fillMaxSize(), iconSize = 96)
+            ArtBox(top.packageName, ArtKind.HERO, Modifier.fillMaxSize(), iconSize = 96, label = state.labelOf(top))
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.horizontalGradient(
@@ -261,7 +301,7 @@ fun HeroCard(
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = HangarColors.OnAccent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Play", style = MaterialTheme.typography.labelLarge, color = HangarColors.OnAccent)
+                        Text(if (top.kind == AppKind.WEB) "Open" else "Play", style = MaterialTheme.typography.labelLarge, color = HangarColors.OnAccent)
                     }
                     Spacer(Modifier.width(14.dp))
                     Text(
@@ -280,7 +320,7 @@ fun HeroCard(
                         Modifier.weight(1f).fillMaxWidth()
                             .liftable(RoundedCornerShape(14.dp), { if (it) onHover(app.packageName) }, { onLaunch(app) }, { onLongClick(app) })
                     ) {
-                        ArtBox(app.packageName, ArtKind.BANNER, Modifier.fillMaxSize(), iconSize = 32)
+                        ArtBox(app.packageName, ArtKind.BANNER, Modifier.fillMaxSize(), iconSize = 32, label = state.labelOf(app))
                         ScrimLabel(state.labelOf(app))
                     }
                 }

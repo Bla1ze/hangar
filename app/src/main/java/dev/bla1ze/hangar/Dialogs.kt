@@ -21,10 +21,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -45,6 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,7 +72,7 @@ fun AppDialog(app: LaunchableApp, state: UiState, actions: Actions, onDismiss: (
             Column(Modifier.heightIn(max = 680.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 6f)) {
-                    ArtBox(pkg, ArtKind.HERO, Modifier.matchParentSize(), iconSize = 88)
+                    ArtBox(pkg, ArtKind.HERO, Modifier.matchParentSize(), iconSize = 88, label = state.labelOf(app))
                 }
                 Column(Modifier.padding(24.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -76,12 +82,13 @@ fun AppDialog(app: LaunchableApp, state: UiState, actions: Actions, onDismiss: (
                     }
                     if (renamed) Text("Originally \"${app.label}\"", color = HangarColors.Muted, fontSize = 13.sp)
                     Text(
-                        "$pkg · installed by ${app.installer ?: "adb or preinstalled"}",
+                        if (app.kind == AppKind.WEB) app.url.orEmpty()
+                        else "$pkg · installed by ${app.installer ?: "adb or preinstalled"}",
                         color = HangarColors.Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                     )
                     Spacer(Modifier.height(16.dp))
 
-                    ActionRow(Icons.Filled.PlayArrow, "Play") { onDismiss(); actions.launch(app) }
+                    ActionRow(Icons.Filled.PlayArrow, if (app.kind == AppKind.WEB) "Open" else "Play") { onDismiss(); actions.launch(app) }
                     ActionRow(Icons.Filled.Star, if (favorite) "Remove from Favorites" else "Add to Favorites", accent = favorite) {
                         actions.toggleFavorite(app)
                     }
@@ -89,7 +96,25 @@ fun AppDialog(app: LaunchableApp, state: UiState, actions: Actions, onDismiss: (
                     ActionRow(if (hidden) Icons.Filled.Refresh else Icons.Filled.Close, if (hidden) "Unhide" else "Hide") {
                         actions.setHidden(app, !hidden); onDismiss()
                     }
-                    ActionRow(Icons.Filled.Info, "App info") { onDismiss(); actions.openAppInfo(app) }
+                    if (app.kind == AppKind.WEB) {
+                        ActionRow(Icons.Filled.Delete, "Remove shortcut") { onDismiss(); actions.removeWebsite(app) }
+                    } else {
+                        ActionRow(Icons.Filled.Info, "App info") { onDismiss(); actions.openAppInfo(app) }
+                        if (!app.isSystem) {
+                            ActionRow(Icons.Filled.Delete, "Uninstall…") { onDismiss(); actions.uninstall(app) }
+                        }
+                    }
+                    if (app.kind == AppKind.PANEL) {
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = HangarColors.Line)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Window size", style = MaterialTheme.typography.titleMedium)
+                        Text("When opened from Hangar. Some apps always pick their own size.", color = HangarColors.Muted, fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Segmented(
+                            WindowSize.entries, state.windowSizes[pkg] ?: WindowSize.DEFAULT, { it.title },
+                        ) { actions.setWindowSize(app, it) }
+                    }
 
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = HangarColors.Line)
@@ -217,13 +242,20 @@ fun GroupDialog(name: String, size: Int, actions: Actions, onDismiss: () -> Unit
 
 @Composable
 fun SettingsDialog(state: UiState, actions: Actions, onDismiss: () -> Unit) {
+    var confirmRestore by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = HangarColors.Surface,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
         title = { Text("Settings") },
         text = {
-            Column(Modifier.widthIn(max = 520.dp)) {
+            Column(Modifier.widthIn(max = 520.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                Text("Tiles", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Segmented(TileStyle.entries, state.tileStyle, { it.title }, onPick = actions::setTileStyle)
+                Spacer(Modifier.height(8.dp))
+                Segmented(TileSize.entries, state.tileSize, { it.title }, onPick = actions::setTileSize)
+                Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Open on boot", style = MaterialTheme.typography.titleMedium)
@@ -254,8 +286,93 @@ fun SettingsDialog(state: UiState, actions: Actions, onDismiss: () -> Unit) {
                     "From MetaMetadata on GitHub (community-kept Quest Store and SideQuest art). Only package names are sent, and each image is downloaded once.",
                     color = HangarColors.Muted, fontSize = 13.sp,
                 )
+                Spacer(Modifier.height(18.dp))
+                Text("Backup", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Favorites, hidden apps, names, groups, websites, window sizes and these settings, as one file. " +
+                        "The adb permissions above aren't included; run them again after a reset.",
+                    color = HangarColors.Muted, fontSize = 13.sp,
+                )
+                ActionRow(Icons.Filled.Share, "Back up to a file…") { actions.exportBackup() }
+                ActionRow(
+                    Icons.Filled.Refresh,
+                    if (confirmRestore) "Tap again: this replaces your current setup" else "Restore from a file…",
+                    accent = confirmRestore,
+                ) {
+                    if (confirmRestore) { confirmRestore = false; actions.importBackup() } else confirmRestore = true
+                }
             }
         },
+    )
+}
+
+/** A row of choices, one picked. Used for window size and the tile options. */
+@Composable
+fun <T> Segmented(options: List<T>, selected: T, title: (T) -> String, onPick: (T) -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { option ->
+            val on = option == selected
+            Text(
+                title(option),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (on) HangarColors.OnAccent else HangarColors.Text,
+                modifier = Modifier
+                    .clip(shape)
+                    .background(if (on) HangarColors.Accent else HangarColors.SurfaceHigh)
+                    .border(1.dp, if (on) HangarColors.Accent else HangarColors.Line, shape)
+                    .clickable { onPick(option) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+/** Pin a website as a tile. Opened from the "Website" chip. */
+@Composable
+fun WebsiteDialog(actions: Actions, onAdded: () -> Unit, onDismiss: () -> Unit) {
+    var url by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun add(n: String, u: String) {
+        error = actions.addWebsite(n, u)
+        if (error == null) { onAdded(); onDismiss() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = HangarColors.Surface,
+        title = { Text("Add a website") },
+        text = {
+            Column(Modifier.widthIn(max = 480.dp)) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it; error = null },
+                    label = { Text("Address") },
+                    placeholder = { Text("youtube.com") },
+                    singleLine = true,
+                    isError = error != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                Spacer(Modifier.height(14.dp))
+                Text("Or pick one", color = HangarColors.Muted, fontSize = 13.sp)
+                WebLinks.SUGGESTIONS.forEach { (n, u) ->
+                    ActionRow(Icons.Filled.Add, n) { add(n, u) }
+                }
+                Text("Opens in the Quest Browser.", color = HangarColors.Muted, fontSize = 13.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = { add(name, url) }) { Text("Add") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

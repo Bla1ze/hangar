@@ -7,7 +7,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 
-enum class AppKind { VR, PANEL }
+enum class AppKind { VR, PANEL, WEB }
 
 data class LaunchableApp(
     val packageName: String,
@@ -18,6 +18,8 @@ data class LaunchableApp(
     val isSystem: Boolean,
     /** When it was first installed (milliseconds), for the "Recently installed" sort. */
     val installedAt: Long = 0,
+    /** Only for website shortcuts (kind WEB), whose packageName is a "web:" id. */
+    val url: String? = null,
 ) {
     /**
      * Best guess at "you sideloaded this": not a system app, and installed by adb, a package
@@ -25,7 +27,7 @@ data class LaunchableApp(
      * Unverified on a real 3S: long-press an app to see its installer and check.
      */
     val sideloaded: Boolean
-        get() = !isSystem && (installer == null || installer in SIDELOAD_INSTALLERS ||
+        get() = kind != AppKind.WEB && !isSystem && (installer == null || installer in SIDELOAD_INSTALLERS ||
             installer.contains("sidequest", ignoreCase = true))
 
     companion object {

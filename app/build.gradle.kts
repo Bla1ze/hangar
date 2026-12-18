@@ -14,8 +14,8 @@ android {
         // Horizon OS on Quest 3/3S is Android 14 (API 34); Quest 2 is 12L (API 32).
         minSdk = 32
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildFeatures { compose = true }

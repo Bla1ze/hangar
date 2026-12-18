@@ -34,7 +34,7 @@ used for reference only; none of its code is in this project).
   (the manifest declares SYSTEM_ALERT_WINDOW only so that this grant is accepted; Hangar never draws an overlay).
   It opens Hangar once after boot and does nothing else.
 
-## Features (v0.2.0)
+## Features (v0.3.0)
 
 - **Cover art** from [MetaMetadata](https://github.com/threethan/MetaMetadata): wide 16:9
   banners on every tile, and the wide hero image in the "Jump back in" card and the hold menu.
@@ -50,12 +50,43 @@ used for reference only; none of its code is in this project).
 - **Custom groups**: "New group" chip, tick groups in an app's hold menu, and hold a group chip
   to rename or delete it.
 - **Sort**: A–Z (favorites first), Recently played, Recently installed.
+- **Uninstall** from the hold menu (apps that aren't part of the system). Android asks to confirm,
+  and the tile disappears as soon as the app is gone.
+- **Website shortcuts**: the "Website" chip pins a page (YouTube, Xbox Cloud Gaming, GeForce NOW
+  are one tap) as a tile that opens in the Quest Browser. Only http and https addresses are
+  accepted. Websites get a lettered tile and nothing is fetched for them. They can be favorited,
+  grouped, renamed and hidden like apps.
+- **Window size for 2D apps**: hold an app and pick Phone, Tablet or Wide. Hangar opens a tiny
+  sized panel of its own and starts the app inside it, so the app takes that size. Apps that
+  insist on their own task ignore it and open at their usual size.
+- **Tile options** in Settings: cover art or icons, and small, medium or large.
+- **Backup**: Settings > Back up saves favorites, hidden apps, names, groups, websites, window
+  sizes and settings to one JSON file; Restore reads it back. A file that doesn't check out is
+  refused and nothing changes. The adb grants aren't included.
+  A factory reset erases Downloads, so keep a copy off the headset:
+  `adb pull /sdcard/Download/hangar-backup-<date>.json`. To restore, `adb push` it back to
+  `/sdcard/Download/`, then in the picker open the headset's own storage (not the "Downloads"
+  shortcut, which can't read files copied over USB) and pick it from the Download folder.
 - **Look**: graphite and amber, Space Grotesk headings (SIL OFL, license in `licenses/`), a
   blurred backdrop taken from the art you're pointing at, and tiles that lift and get an amber
   edge on hover. To retint, change `HangarColors.Accent` in `Theme.kt`. Tile size is
   `GridCells.Adaptive(228.dp)` in `LauncherScreen.kt`.
 
-Tested in Meta Spatial Simulator v210 (2026-12-18), with three test stand-ins (below):
+v0.3 checks in the simulator (2026-12-18):
+- Uninstall: the system confirmation appears, and the tile disappears. Installs and uninstalls
+  done over adb while Hangar stays open update the grid too.
+- Window size: the 2D stand-in opened at 1700x720 dp with Wide (its own size is 400x640). This
+  was confirmed in `dumpsys activity`. Phone and Tablet use the same path but weren't run.
+- Websites: a `javascript:` address is refused; wikipedia.org and the YouTube suggestion get added;
+  the tile opens the Quest Browser at the page; Remove shortcut works.
+- Icons view and Small tiles work.
+- Backup saves to Downloads through the system file picker. Restore brings settings back,
+  including from a file copied in over adb (picked through the device storage root). Backups with
+  a `javascript:` website, or a website id that collides with an app, are refused with nothing
+  changed.
+- No crashes.
+
+v0.2 checks, also in Meta Spatial Simulator v210, with the test stand-ins (below):
 - Art: downloads and saved copies both work. Offline, saved art still loads, and missing art
   falls back quietly with no crash.
 - Hero and Recently played work, with and without usage access.
@@ -76,7 +107,7 @@ launch screen isn't exported on Horizon OS.
 
 `teststubs/` builds tiny placeholder APKs that use real game package names (Beat Saber, Pinball
 FX VR, Blade & Sorcery: Nomad). Hangar scans, classifies, fetches art for and launches them like
-the real games. Simulator only: never install them on a headset that has the real games.
+the real games. `panel` is a plain 2D app with no size of its own, for testing window sizes. Simulator only: never install them on a headset that has the real games.
 
 ```sh
 ./gradlew :teststubs:assembleDebug
@@ -112,8 +143,10 @@ targetSdk 34 (Horizon OS is Android 14), minSdk 32.
 
 ## Next
 
-Custom art (user-picked images, cached locally), hide and rename, custom sort, and export and
-import of settings to a file.
+- Pick your own image for a tile (for sideloads MetaMetadata doesn't know).
+- Check on a real 3S: the system bar stays usable, VR launches, the Store vs. sideload split,
+  window sizes on real apps (Phone and Tablet weren't run, nor Wide on an app that's already
+  open), and uninstall from a Store app.
 
 ## License
 
