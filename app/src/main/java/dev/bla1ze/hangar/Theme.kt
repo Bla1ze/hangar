@@ -12,7 +12,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Graphite and amber. The art supplies the rest of the color. Change Accent to retint everything. */
+/** Graphite and blue (the app icon's hue, lightened to read on the dark panel). The art supplies the rest of the color. Change Accent to retint everything. */
 object HangarColors {
     val Ink = Color(0xFF0B0D12)
     val Surface = Color(0xFF151922)
@@ -20,8 +20,8 @@ object HangarColors {
     val Line = Color(0xFF2A3140)
     val Text = Color(0xFFEEF1F6)
     val Muted = Color(0xFF8A93A6)
-    val Accent = Color(0xFFFFB547)
-    val OnAccent = Color(0xFF1A1206)
+    val Accent = Color(0xFF5AA8FF)
+    val OnAccent = Color(0xFF06121F)
 }
 
 private fun grotesk(weight: Int) = Font(

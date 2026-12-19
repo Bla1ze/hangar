@@ -75,9 +75,9 @@ used for reference only; none of its code is in this project).
   `adb pull /sdcard/Download/hangar-backup-<date>.json`. To restore, `adb push` it back to
   `/sdcard/Download/`, then in the picker open the headset's own storage (not the "Downloads"
   shortcut, which can't read files copied over USB) and pick it from the Download folder.
-- **Look**: graphite and amber, Space Grotesk headings (SIL OFL, license in `licenses/`), a
-  blurred backdrop taken from the art you're pointing at, and tiles that lift and get an amber
-  edge on hover. To retint, change `HangarColors.Accent` in `Theme.kt`. Tile size is
+- **Look**: graphite and blue, Space Grotesk headings (SIL OFL, license in `licenses/`), a
+  blurred backdrop taken from the art you're pointing at, and tiles that lift and get a blue
+  edge on hover. Icon tiles sit on a dark color taken from the icon. To retint, change `HangarColors.Accent` in `Theme.kt`. Tile size is
   `GridCells.Adaptive(228.dp)` in `LauncherScreen.kt`.
 
 v0.3 checks in the simulator (2026-12-18):

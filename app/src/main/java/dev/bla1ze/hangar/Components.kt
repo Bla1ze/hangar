@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
@@ -82,8 +83,7 @@ class Images(private val context: Context) {
             }
             val bmp = AppRepository.icon(context, pkg)?.toBitmap(192, 192, Bitmap.Config.ARGB_8888)
                 ?: return@withContext null
-            val swatch = Palette.from(bmp).generate().let { it.darkVibrantSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch }
-            val tint = swatch?.let { Color(it.rgb) } ?: HangarColors.SurfaceHigh
+            val tint = tileTint(bmp)
             (bmp.asImageBitmap() to tint).also { icons.put(pkg, it) }
         }
     }
@@ -154,8 +154,7 @@ private fun WebArt(id: String, label: String?, modifier: Modifier, iconSize: Int
     val url = images.siteUrls[id]
     val icon by produceState<Pair<ImageBitmap, Color>?>(null, id, url) {
         val bmp = url?.let { images.sites.load(id, it) } ?: return@produceState
-        val swatch = Palette.from(bmp).generate().let { it.darkVibrantSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch }
-        value = bmp.asImageBitmap() to (swatch?.let { Color(it.rgb) } ?: HangarColors.SurfaceHigh)
+        value = bmp.asImageBitmap() to tileTint(bmp)
     }
     val base = icon?.second ?: hueOf(id)
     Box(
@@ -178,6 +177,23 @@ private fun WebArt(id: String, label: String?, modifier: Modifier, iconSize: Int
         }
     }
 }
+
+/**
+ * The background color for a tile showing [bmp]: a color from the icon, held dark enough that a
+ * mostly white icon (the Store's bag) doesn't sit on a pale gray tile among dark ones.
+ */
+private fun tileTint(bmp: Bitmap): Color {
+    val p = Palette.from(bmp).generate()
+    val swatch = p.darkVibrantSwatch ?: p.vibrantSwatch ?: p.darkMutedSwatch ?: p.mutedSwatch ?: p.dominantSwatch
+        ?: return HangarColors.SurfaceHigh
+    val hsl = swatch.hsl.copyOf()
+    hsl[1] = hsl[1].coerceAtMost(MAX_TILE_SATURATION) // a lime or orange icon stays rich, not neon
+    hsl[2] = hsl[2].coerceAtMost(MAX_TILE_LIGHTNESS)
+    return Color(ColorUtils.HSLToColor(hsl))
+}
+
+private const val MAX_TILE_LIGHTNESS = 0.26f
+private const val MAX_TILE_SATURATION = 0.65f
 
 /** An icon lookup that has finished; [icon] is null when the app declares none. */
 private class IconLoad(val icon: Pair<ImageBitmap, Color>?)
@@ -221,7 +237,7 @@ fun Backdrop(pkg: String?) {
     }
 }
 
-/** Hover lift shared by every clickable piece of art: a little scale and an amber edge. */
+/** Hover lift shared by every clickable piece of art: a little scale and an accent edge. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Modifier.liftable(
