@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,9 @@ class Images(private val context: Context) {
 
 val LocalImages = staticCompositionLocalOf<Images> { error("Images not provided") }
 
+/** Packages set to "Use icon instead of art": every art surface shows their icon. */
+val LocalIconOnly = compositionLocalOf<Set<String>> { emptySet() }
+
 /**
  * Cover art for a package, or its icon on a tinted panel when MetaMetadata has nothing (or when
  * [iconOnly] asks for the icon view). Website shortcuts get a monogram of [label] instead.
@@ -108,8 +112,9 @@ fun ArtBox(
         return
     }
     val images = LocalImages.current
-    val art by produceState<ImageBitmap?>(null, pkg, kind, iconOnly) {
-        value = if (iconOnly) null
+    val skipArt = iconOnly || pkg in LocalIconOnly.current
+    val art by produceState<ImageBitmap?>(null, pkg, kind, skipArt) {
+        value = if (skipArt) null
         else (images.art.load(pkg, kind) ?: if (kind == ArtKind.HERO) images.art.load(pkg, ArtKind.BANNER) else null)
             ?.asImageBitmap()
     }

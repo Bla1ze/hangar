@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,6 +107,13 @@ fun AppDialog(app: LaunchableApp, state: UiState, actions: Actions, onDismiss: (
                         actions.toggleFavorite(app)
                     }
                     ActionRow(Icons.Filled.Edit, "Rename") { renaming = true }
+                    if (app.kind != AppKind.WEB) {
+                        val iconOnly = pkg in state.iconOnly
+                        ActionRow(
+                            ImageVector.vectorResource(R.drawable.ic_art_toggle),
+                            if (iconOnly) "Use cover art" else "Use icon instead of art",
+                        ) { actions.setIconOnly(app, !iconOnly) }
+                    }
                     ActionRow(if (hidden) Icons.Filled.Refresh else Icons.Filled.Close, if (hidden) "Unhide" else "Hide") {
                         actions.setHidden(app, !hidden); onDismiss()
                     }

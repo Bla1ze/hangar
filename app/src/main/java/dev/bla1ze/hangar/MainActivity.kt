@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity(), Actions {
         lifecycleScope.launch { images.art.compactAll() }
         loadPrefs()
         setContent {
-            CompositionLocalProvider(LocalImages provides images) {
+            CompositionLocalProvider(LocalImages provides images, LocalIconOnly provides state.iconOnly) {
                 HangarTheme {
                     // Default text color for everything not inside a Surface.
                     CompositionLocalProvider(LocalContentColor provides HangarColors.Text) { LauncherScreen(state, this) }
@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity(), Actions {
             tileSize = prefs.tileSize,
             tileStyle = prefs.tileStyle,
             windowSizes = prefs.windowSizes,
+            iconOnly = prefs.iconOnly,
             lastPlayed = merge(prefs.launches, state.lastPlayed),
         )
         publishApps()
@@ -253,6 +254,12 @@ class MainActivity : ComponentActivity(), Actions {
         else state.windowSizes + (app.packageName to size)
         prefs.windowSizes = sizes
         state = state.copy(windowSizes = sizes)
+    }
+
+    override fun setIconOnly(app: LaunchableApp, on: Boolean) {
+        val set = if (on) state.iconOnly + app.packageName else state.iconOnly - app.packageName
+        prefs.iconOnly = set
+        state = state.copy(iconOnly = set)
     }
 
     override fun addWebsite(name: String, url: String): String? {

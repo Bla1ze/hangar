@@ -41,6 +41,11 @@ class Prefs(context: Context) {
         get() = sp.getStringSet(KEY_HIDDEN, emptySet())!!.toSet()
         set(value) = sp.edit { putStringSet(KEY_HIDDEN, value) }
 
+    /** Apps you set to show their icon instead of cover art. */
+    var iconOnly: Set<String>
+        get() = sp.getStringSet(KEY_ICON_ONLY, emptySet())!!.toSet()
+        set(value) = sp.edit { putStringSet(KEY_ICON_ONLY, value) }
+
     /** Package name to the label you gave it. */
     var renames: Map<String, String>
         get() = readStringMap(KEY_RENAMES)
@@ -113,6 +118,7 @@ class Prefs(context: Context) {
         .put("hangarBackup", BACKUP_VERSION)
         .put("favorites", JSONArray(favorites.toList()))
         .put("hidden", JSONArray(hidden.toList()))
+        .put("iconOnly", JSONArray(iconOnly.toList()))
         .put("renames", JSONObject(renames))
         .put("groups", JSONArray(sp.getString(KEY_GROUPS, "[]")))
         .put("launches", JSONObject(sp.getString(KEY_LAUNCHES, "{}")!!))
@@ -135,6 +141,7 @@ class Prefs(context: Context) {
         fun obj(key: String) = o.optJSONObject(key) ?: JSONObject()
         val newFavorites = strings("favorites")
         val newHidden = strings("hidden")
+        val newIconOnly = strings("iconOnly")
         val newRenames = obj("renames").let { r -> r.keys().asSequence().associateWith { r.getString(it) } }
         val newGroups = o.optJSONArray("groups") ?: JSONArray()
         for (i in 0 until newGroups.length()) newGroups.getJSONObject(i).run { getString("name"); getJSONArray("apps") }
@@ -151,6 +158,8 @@ class Prefs(context: Context) {
             clear()
             putStringSet(KEY_FAVORITES, newFavorites)
             putStringSet(KEY_HIDDEN, newHidden)
+            putInt(KEY_DEFAULTS_HIDDEN, DEFAULTS_HIDDEN_VERSION) // the backup's Hidden list wins
+            putStringSet(KEY_ICON_ONLY, newIconOnly)
             putString(KEY_RENAMES, JSONObject(newRenames).toString())
             putString(KEY_GROUPS, newGroups.toString())
             putString(KEY_LAUNCHES, JSONObject(newLaunches).toString())
@@ -197,6 +206,7 @@ class Prefs(context: Context) {
         const val KEY_FAVORITES = "favorites"
         const val KEY_HIDDEN = "hidden"
         const val KEY_DEFAULTS_HIDDEN = "defaults_hidden"
+        const val KEY_ICON_ONLY = "icon_only"
 
         /**
          * Meta helpers that list as apps but aren't worth a tile: Tabula Viewer is a stub behind

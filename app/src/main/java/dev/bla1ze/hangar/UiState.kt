@@ -16,6 +16,8 @@ data class UiState(
     val tileSize: TileSize = TileSize.MEDIUM,
     val tileStyle: TileStyle = TileStyle.BANNER,
     val windowSizes: Map<String, WindowSize> = emptyMap(),
+    /** Apps set to show their icon instead of cover art. */
+    val iconOnly: Set<String> = emptySet(),
     /** Bytes per package (needs usage access; empty without it). */
     val sizes: Map<String, Long> = emptyMap(),
     val space: Storage.Space? = null,
@@ -55,6 +57,7 @@ interface Actions {
     fun openAppInfo(app: LaunchableApp)
     fun uninstall(app: LaunchableApp)
     fun setWindowSize(app: LaunchableApp, size: WindowSize)
+    fun setIconOnly(app: LaunchableApp, on: Boolean)
     /** Returns an error to show, or null when the shortcut was added. */
     fun addWebsite(name: String, url: String): String?
     fun removeWebsite(app: LaunchableApp)
