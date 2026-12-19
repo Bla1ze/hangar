@@ -23,6 +23,16 @@ data class WebLink(val id: String, val name: String, val url: String, val addedA
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("hangar", Context.MODE_PRIVATE)
 
+    init {
+        // Hide Meta's helpers once, on first run of this version, so Unhide sticks afterward.
+        if (sp.getInt(KEY_DEFAULTS_HIDDEN, 0) < DEFAULTS_HIDDEN_VERSION) {
+            sp.edit {
+                putStringSet(KEY_HIDDEN, sp.getStringSet(KEY_HIDDEN, emptySet())!! + DEFAULT_HIDDEN)
+                putInt(KEY_DEFAULTS_HIDDEN, DEFAULTS_HIDDEN_VERSION)
+            }
+        }
+    }
+
     var favorites: Set<String>
         get() = sp.getStringSet(KEY_FAVORITES, emptySet())!!.toSet()
         set(value) = sp.edit { putStringSet(KEY_FAVORITES, value) }
@@ -186,6 +196,14 @@ class Prefs(context: Context) {
     private companion object {
         const val KEY_FAVORITES = "favorites"
         const val KEY_HIDDEN = "hidden"
+        const val KEY_DEFAULTS_HIDDEN = "defaults_hidden"
+
+        /**
+         * Meta helpers that list as apps but aren't worth a tile: Tabula Viewer is a stub behind
+         * Link, and the QR code reader opens from Quick Settings. Raise the version to hide more.
+         */
+        val DEFAULT_HIDDEN = setOf("com.meta.linktabula.viewer", "com.oculus.os.qrcodereader")
+        const val DEFAULTS_HIDDEN_VERSION = 1
         const val KEY_RENAMES = "renames"
         const val KEY_GROUPS = "groups"
         const val KEY_LAUNCHES = "launches"

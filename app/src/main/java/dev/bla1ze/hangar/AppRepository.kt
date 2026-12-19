@@ -116,10 +116,31 @@ object AppRepository {
         null
     }
 
-    fun icon(context: Context, pkg: String): Drawable? = try {
-        context.packageManager.getApplicationIcon(pkg)
-    } catch (_: PackageManager.NameNotFoundException) {
-        null
+    /**
+     * The icon the app actually declares: its launch screen's own icon first (Horizon OS Settings
+     * has one only there), then the app's. Null when it declares none: several Meta system apps
+     * (QR code reader, Link, Tabula Viewer) don't, and Android's stand-in draws as a black square.
+     */
+    /**
+     * Meta apps that declare no icon of their own, drawn with a Material Symbol instead, on a
+     * fixed color. Apps not listed here that have no icon get their first letter.
+     */
+    val KNOWN_ICONS: Map<String, Pair<Int, Long>> = mapOf(
+        "com.oculus.xrstreamingclient" to (R.drawable.ic_known_link to 0xFF3B2F8FL), // Link
+        "com.oculus.os.qrcodereader" to (R.drawable.ic_known_qr to 0xFF1E6B66L),
+        "com.meta.linktabula.viewer" to (R.drawable.ic_known_tabula to 0xFF3A4A5CL),
+    )
+
+    fun icon(context: Context, pkg: String): Drawable? {
+        val pm = context.packageManager
+        val activity = pm.getLaunchIntentForPackage(pkg)?.let { pm.resolveActivity(it, 0)?.activityInfo }
+        if (activity != null && activity.icon != 0) return activity.loadIcon(pm)
+        val app = try {
+            pm.getApplicationInfo(pkg, 0)
+        } catch (_: PackageManager.NameNotFoundException) {
+            return null
+        }
+        return if (app.icon != 0) app.loadIcon(pm) else null
     }
 
     /**

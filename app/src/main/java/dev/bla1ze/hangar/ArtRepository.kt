@@ -32,6 +32,10 @@ enum class ArtKind(val field: String) { BANNER("landscape"), HERO("hero") }
  *
  * Images are saved at the most Hangar ever draws ([MAX_WIDTH] wide) as WebP, not as downloaded,
  * and [prune] drops the art of apps that are gone, so the folder only holds what's on screen.
+ *
+ * Some entries (System Utilities, for one) link Meta's unfilled store template: a peach gradient
+ * reading "Cover Landscape Image 16:9". [isPlaceholder] spots those, and the tile shows the app
+ * icon instead.
  */
 class ArtRepository(context: Context) {
     private val dir = File(context.filesDir, "art").apply { mkdirs() }
@@ -55,16 +59,24 @@ class ArtRepository(context: Context) {
 
     private fun file(pkg: String, kind: ArtKind) = File(dir, "$pkg.${kind.field}")
     private fun missingMarker(pkg: String) = File(dir, "$pkg.none")
+    private fun placeholderMarker(pkg: String, kind: ArtKind) = File(dir, "$pkg.${kind.field}.none")
 
     private fun cached(pkg: String, kind: ArtKind): Bitmap? {
         val f = file(pkg, kind)
         if (!f.exists()) return null
-        return decode(f) ?: run { f.delete(); null } // a corrupt file gets fetched again
+        val bmp = decode(f) ?: run { f.delete(); return null } // a corrupt file gets fetched again
+        if (!isPlaceholder(bmp)) return bmp
+        f.delete() // saved before placeholders were spotted
+        placeholderMarker(pkg, kind).writeText("")
+        return null
     }
+
+    private fun fresh(marker: File) =
+        marker.exists() && System.currentTimeMillis() - marker.lastModified() < WEEK_MS
 
     private suspend fun download(pkg: String, kind: ArtKind): Bitmap? {
         val marker = missingMarker(pkg)
-        if (marker.exists() && System.currentTimeMillis() - marker.lastModified() < WEEK_MS) return null
+        if (fresh(marker) || fresh(placeholderMarker(pkg, kind))) return null
         return network.withPermit {
             try {
                 val json = fetch("$BASE$pkg.json")
@@ -79,6 +91,12 @@ class ArtRepository(context: Context) {
                 val raw = File(dir, "${f.name}.part")
                 raw.writeBytes(bytes)
                 val bmp = decode(raw) ?: run { raw.delete(); return@withPermit null }
+                if (isPlaceholder(bmp)) {
+                    raw.delete()
+                    placeholderMarker(pkg, kind).writeText("") // checked again in a week, in case it's filled in
+                    Log.i("Hangar", "Skipped placeholder ${kind.field} art for $pkg")
+                    return@withPermit null
+                }
                 save(bmp, f)
                 raw.delete()
                 bmp
@@ -157,6 +175,27 @@ class ArtRepository(context: Context) {
             String(head, 0, 4, Charsets.US_ASCII) == "RIFF" && String(head, 8, 4, Charsets.US_ASCII) == "WEBP"
     } catch (e: IOException) {
         false
+    }
+
+    /**
+     * True for Meta's template art: almost every pixel is its peach gradient or the white label
+     * text. Measured on 32x32: placeholders score 100% peach, real art at most 1%.
+     */
+    private fun isPlaceholder(bmp: Bitmap): Boolean {
+        val small = bmp.scale(32, 32)
+        val px = IntArray(32 * 32)
+        small.getPixels(px, 0, 32, 0, 0, 32, 32)
+        if (small !== bmp) small.recycle()
+        var peach = 0
+        var white = 0
+        for (c in px) {
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            if (r >= 235 && g >= 235 && b >= 235) white++
+            else if (r >= 230 && g in 130..225 && b in 60..205 && r - g >= 25 && g - b >= 10) peach++
+        }
+        return peach >= px.size * 0.6 && peach + white >= px.size * 0.95
     }
 
     private fun decode(f: File): Bitmap? {

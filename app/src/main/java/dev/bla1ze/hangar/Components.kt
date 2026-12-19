@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +75,10 @@ class Images(private val context: Context) {
     suspend fun icon(pkg: String): Pair<ImageBitmap, Color>? {
         icons.get(pkg)?.let { return it }
         return withContext(Dispatchers.IO) {
+            AppRepository.KNOWN_ICONS[pkg]?.let { (res, color) ->
+                val glyph = ContextCompat.getDrawable(context, res)?.toBitmap(192, 192, Bitmap.Config.ARGB_8888)
+                if (glyph != null) return@withContext (glyph.asImageBitmap() to Color(color)).also { icons.put(pkg, it) }
+            }
             val bmp = AppRepository.icon(context, pkg)?.toBitmap(192, 192, Bitmap.Config.ARGB_8888)
                 ?: return@withContext null
             val swatch = Palette.from(bmp).generate().let { it.darkVibrantSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch }
@@ -108,21 +113,26 @@ fun ArtBox(
         else (images.art.load(pkg, kind) ?: if (kind == ArtKind.HERO) images.art.load(pkg, ArtKind.BANNER) else null)
             ?.asImageBitmap()
     }
-    val icon by produceState<Pair<ImageBitmap, Color>?>(null, pkg) { value = images.icon(pkg) }
+    val iconLoad by produceState<IconLoad?>(null, pkg) { value = IconLoad(images.icon(pkg)) }
+    val icon = iconLoad?.icon
+    val noIcon = iconLoad != null && icon == null // the app declares none: show its first letter
 
     Box(modifier.background(HangarColors.SurfaceHigh), contentAlignment = Alignment.Center) {
         Crossfade(targetState = art, animationSpec = tween(250), label = "art") { bmp ->
             if (bmp != null) {
                 Image(bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                val tint = icon?.second ?: HangarColors.SurfaceHigh
+                val tint = icon?.second ?: if (noIcon) hueOf(pkg) else HangarColors.SurfaceHigh
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.55f).compositeOver(HangarColors.Ink)))
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    icon?.first?.let { Image(it, contentDescription = null, Modifier.size(iconSize.dp)) }
+                    when {
+                        icon != null -> Image(icon.first, contentDescription = null, Modifier.size(iconSize.dp))
+                        noIcon && label != null && iconSize > 0 -> Monogram(label, iconSize)
+                    }
                 }
             }
         }
@@ -142,8 +152,7 @@ private fun WebArt(id: String, label: String?, modifier: Modifier, iconSize: Int
         val swatch = Palette.from(bmp).generate().let { it.darkVibrantSwatch ?: it.darkMutedSwatch ?: it.dominantSwatch }
         value = bmp.asImageBitmap() to (swatch?.let { Color(it.rgb) } ?: HangarColors.SurfaceHigh)
     }
-    val hue = (id.hashCode().toLong() and 0xffffffffL) % 360
-    val base = icon?.second ?: Color.hsl(hue.toFloat(), 0.45f, 0.32f)
+    val base = icon?.second ?: hueOf(id)
     Box(
         modifier.background(Brush.linearGradient(listOf(base, base.copy(alpha = 0.5f).compositeOver(HangarColors.Ink)))),
         contentAlignment = Alignment.Center,
@@ -158,15 +167,27 @@ private fun WebArt(id: String, label: String?, modifier: Modifier, iconSize: Int
                         modifier = Modifier.size((iconSize * 1.1f).dp).clip(RoundedCornerShape((iconSize * 0.22f).dp)),
                     )
                 } else if (label != null) {
-                    Text(
-                        label.trim().take(1).uppercase(),
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = (iconSize * 0.75f).sp),
-                        color = HangarColors.Text.copy(alpha = 0.92f),
-                    )
+                    Monogram(label, iconSize)
                 }
             }
         }
     }
+}
+
+/** An icon lookup that has finished; [icon] is null when the app declares none. */
+private class IconLoad(val icon: Pair<ImageBitmap, Color>?)
+
+/** A color picked from [id], so a tile with no icon keeps the same color every time. */
+private fun hueOf(id: String): Color =
+    Color.hsl(((id.hashCode().toLong() and 0xffffffffL) % 360).toFloat(), 0.45f, 0.32f)
+
+@Composable
+private fun Monogram(label: String, iconSize: Int) {
+    Text(
+        label.trim().take(1).uppercase(),
+        style = MaterialTheme.typography.displaySmall.copy(fontSize = (iconSize * 0.75f).sp),
+        color = HangarColors.Text.copy(alpha = 0.92f),
+    )
 }
 
 private fun Color.compositeOver(bg: Color): Color {
