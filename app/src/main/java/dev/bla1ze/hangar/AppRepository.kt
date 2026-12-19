@@ -20,6 +20,8 @@ data class LaunchableApp(
     val installedAt: Long = 0,
     /** Only for website shortcuts (kind WEB), whose packageName is a "web:" id. */
     val url: String? = null,
+    /** The app's own name looked like a file name ([AppRepository.looksRaw]), so [label] is a stand-in. */
+    val rawName: Boolean = false,
 ) {
     /**
      * Best guess at "you sideloaded this": not a system app, and installed by adb, a package
@@ -85,15 +87,38 @@ object AppRepository {
             val launchable = LaunchableApp(pkg, "", AppKind.PANEL, null, isSystem = false)
             val target = launchIntent(context, launchable)?.let { pm.resolveActivity(it, 0) }
             if (target == null || !target.activityInfo.exported) return@mapNotNull null
+            val own = pm.getApplicationLabel(info).toString().trim()
+            val raw = looksRaw(own, pkg)
             LaunchableApp(
                 packageName = pkg,
-                label = pm.getApplicationLabel(info).toString().trim(),
+                label = if (raw) tidy(own, pkg) else own,
+                rawName = raw,
                 kind = if (isVr(pm, info)) AppKind.VR else AppKind.PANEL,
                 installer = installerOf(pm, pkg),
                 isSystem = info.flags and ApplicationInfo.FLAG_SYSTEM != 0,
                 installedAt = runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L),
             )
         }.sortedBy { it.label.lowercase() }
+    }
+
+    /**
+     * True for names nobody wrote for people: empty, the package name (what Android shows when an
+     * app declares none, like Hyperscape Capture), or squashed words like "BladeAndSorcery". One
+     * capital in the middle is fine ("YouTube", "WhatsApp").
+     */
+    fun looksRaw(label: String, pkg: String): Boolean {
+        if (label.isBlank() || label == pkg) return true
+        if (label.any { it.isWhitespace() }) return false
+        if ('.' in label || '_' in label) return true
+        return label.zipWithNext().count { (a, b) -> a.isLowerCase() && b.isUpperCase() } >= 2
+    }
+
+    /** Until a store name arrives: "BladeAndSorcery" to "Blade And Sorcery", a package to its last part. */
+    fun tidy(label: String, pkg: String): String {
+        val base = label.takeIf { it.isNotBlank() && it != pkg } ?: pkg.substringAfterLast('.')
+        return base.replace('_', ' ').replace('.', ' ')
+            .replace(Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"), " ")
+            .trim().replaceFirstChar { it.uppercase() }
     }
 
     private fun isVr(pm: PackageManager, info: ApplicationInfo): Boolean {

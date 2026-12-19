@@ -61,6 +61,35 @@ class ArtRepository(context: Context) {
     private fun missingMarker(pkg: String) = File(dir, "$pkg.none")
     private fun placeholderMarker(pkg: String, kind: ArtKind) = File(dir, "$pkg.${kind.field}.none")
 
+    /**
+     * The store's name for [pkg] ("Blade & Sorcery: Nomad"), for apps whose own name looks raw.
+     * Saved next to the art as <package>.name, so it's fetched once.
+     */
+    suspend fun storeName(pkg: String): String? = withContext(Dispatchers.IO) {
+        val f = File(dir, "$pkg.name")
+        lockFor(f.name).withLock {
+            if (f.exists()) return@withLock f.readText().ifBlank { null }
+            if (fresh(missingMarker(pkg))) return@withLock null
+            network.withPermit {
+                try {
+                    val json = fetch("$BASE$pkg.json")
+                    if (json == null) {
+                        missingMarker(pkg).writeText("")
+                        return@withPermit null
+                    }
+                    val name = JSONObject(String(json)).optString("name").trim()
+                    f.writeText(name)
+                    name.ifBlank { null }
+                } catch (e: IOException) {
+                    null // offline: the tidied name stands until the next scan
+                } catch (e: Exception) {
+                    Log.w("Hangar", "Bad name data for $pkg", e)
+                    null
+                }
+            }
+        }
+    }
+
     private fun cached(pkg: String, kind: ArtKind): Bitmap? {
         val f = file(pkg, kind)
         if (!f.exists()) return null
@@ -138,7 +167,9 @@ class ArtRepository(context: Context) {
      * on every launch: files that are already WebP cost one 12-byte read.
      */
     suspend fun compactAll() = withContext(Dispatchers.IO) {
-        dir.listFiles()?.filter { it.isFile && it.length() > 0 && !it.name.endsWith("part") && !isWebp(it) }?.forEach { f ->
+        dir.listFiles()?.filter {
+            it.isFile && it.length() > 0 && !it.name.endsWith("part") && !it.name.endsWith(".name") && !isWebp(it)
+        }?.forEach { f ->
             lockFor(f.name).withLock {
                 if (!f.exists() || isWebp(f)) return@withLock
                 val before = f.length()

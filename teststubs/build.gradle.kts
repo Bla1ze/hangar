@@ -37,7 +37,7 @@ android {
             dimension = "game"
             applicationId = "com.Warpfrog.BladeAndSorcery"
             manifestPlaceholders["stubCategory"] = "com.oculus.intent.category.VR"
-            resValue("string", "stub_label", "Blade & Sorcery: Nomad")
+            resValue("string", "stub_label", "BladeAndSorcery") // what the real APK calls itself
         }
         create("panel") {
             dimension = "game"

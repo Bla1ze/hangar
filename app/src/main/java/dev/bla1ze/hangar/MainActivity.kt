@@ -111,6 +111,15 @@ class MainActivity : ComponentActivity(), Actions {
                 hasUsageAccess = Usage.hasAccess(this@MainActivity),
             )
             publishApps()
+            // Apps with raw names ("BladeAndSorcery") get their store name, once it's fetched.
+            launch {
+                val better = withContext(Dispatchers.IO) {
+                    apps.filter { it.rawName }.mapNotNull { a -> images.art.storeName(a.packageName)?.let { a.packageName to it } }.toMap()
+                }
+                if (better.isEmpty()) return@launch
+                installed = installed?.map { a -> better[a.packageName]?.let { a.copy(label = it) } ?: a }
+                publishApps()
+            }
             // Sizes take a moment per app, so they fill in after the grid is up.
             val (sizes, space) = withContext(Dispatchers.IO) {
                 Storage.appSizes(this@MainActivity, apps.map { it.packageName }) to Storage.space(this@MainActivity)
